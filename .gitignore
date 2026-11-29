@@ -1,0 +1,14 @@
+# Compiled binaries & build artifacts
+dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
