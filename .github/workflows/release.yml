@@ -21,10 +21,21 @@ jobs:
         with:
           go-version: "1.24"
 
-      - name: Run tests
-        run: go test -v ./...
+      - name: Generate Windows PE resources (icon, version info, manifest)
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          go run ./tools/genrsrc -version "${VER}"
 
-      - name: Build Windows executables
+      - name: Run tests & vet
+        run: |
+          go test -v ./...
+          go vet ./...
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+
+      - name: Build Windows executables & SHA-256 checksums
         run: |
           VER="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
@@ -32,11 +43,17 @@ jobs:
           fi
           BUILD_DATE="$(date -u +"%Y-%m-%d %H:%M UTC")"
           COMMIT="${GITHUB_SHA::7}"
-          LDFLAGS="-s -w -H=windowsgui -X 'geosort/internal/version.Version=${VER}' -X 'geosort/internal/version.BuildDate=${BUILD_DATE}' -X 'geosort/internal/version.Commit=${COMMIT}'"
+          # Keep standard Go symbol/debug tables (no -s -w) to minimize AV false positives.
+          LDFLAGS="-H=windowsgui -X 'geosort/internal/version.Version=${VER}' -X 'geosort/internal/version.BuildDate=${BUILD_DATE}' -X 'geosort/internal/version.Commit=${COMMIT}'"
           mkdir -p dist
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o "dist/geosort-v${VER}-windows-amd64.exe" .
           CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o "dist/geosort-v${VER}-windows-arm64.exe" .
+          (
+            cd dist
+            sha256sum "geosort-v${VER}-windows-amd64.exe" "geosort-v${VER}-windows-arm64.exe" > checksums.txt
+          )
           ls -lh dist/
+          cat dist/checksums.txt
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -47,5 +64,6 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             "dist/geosort-v${VER}-windows-amd64.exe" \
             "dist/geosort-v${VER}-windows-arm64.exe" \
+            "dist/checksums.txt" \
             --title "GeoSort ${GITHUB_REF_NAME}" \
             --generate-notes

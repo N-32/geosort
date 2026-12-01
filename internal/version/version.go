@@ -4,7 +4,7 @@ import "fmt"
 
 // Build metadata injected at compile time via -ldflags "-X geosort/internal/version...".
 var (
-	Version   = "0.3.0"
+	Version   = "0.4.0"
 	BuildDate = "dev"
 	Commit    = ""
 )
